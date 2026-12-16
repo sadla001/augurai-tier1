@@ -15,11 +15,6 @@ type AlertRow = {
   ackNote: string | null;
 };
 
-const colors = {
-  CRITICAL: "bg-red-50 text-red-800",
-  WARNING: "bg-amber-50 text-amber-900",
-  INFO: "bg-blue-50 text-blue-800",
-};
 const timestamp = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
 });
@@ -64,13 +59,13 @@ export default function AlertsPage() {
   }
 
   return (
-    <main className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+    <main className="frame narrow space-y-5">
       <Link href="/owner/dashboard" className="text-sm text-blue-700">← Morning digest</Link>
       <h1 className="text-2xl font-bold">Alerts</h1>
-      <div className="flex gap-2">
+      <div className="segments">
         {(["active", "history"] as const).map(key => (
           <button key={key} aria-pressed={key === view} onClick={() => { setView(key); setNotice(""); }}
-            className="capitalize rounded-lg border px-4 py-2.5 bg-white aria-pressed:bg-gray-900 aria-pressed:text-white">
+            className="capitalize">
             {key} {data && `(${data[key].length})`}
           </button>
         ))}
@@ -84,9 +79,9 @@ export default function AlertsPage() {
         </p>
       )}
       {data?.[view].map(row => (
-        <article key={row.id} className="rounded-xl border bg-white p-4 space-y-3">
+        <article key={row.id} className="panel space-y-3">
           <header className="flex gap-3 items-center text-sm">
-            <span className={`text-xs font-semibold px-2 py-1 rounded ${colors[row.severity]}`}>{row.severity}</span>
+            <span className="status" data-tone={view === "history" ? "UNKNOWN" : row.severity}>{row.severity}</span>
             <time className="text-gray-500">{row.date}</time>
           </header>
           <p className="font-medium break-words">{row.message}</p>
@@ -104,7 +99,7 @@ export default function AlertsPage() {
               <form onSubmit={e => acknowledge(e, row.id)} className="flex flex-col sm:flex-row gap-2">
                 <input name="note" aria-label="Acknowledgement note" placeholder="Optional note" maxLength={500}
                   className="min-w-0 flex-1 border rounded-lg px-3 py-2.5" />
-                <button disabled={!!busy} className="bg-gray-900 text-white rounded-lg px-4 py-2.5 disabled:opacity-60">
+                <button disabled={!!busy} className="primary">
                   {busy === row.id ? "Saving…" : "Acknowledge"}
                 </button>
               </form>

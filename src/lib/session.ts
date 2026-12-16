@@ -2,9 +2,10 @@
 // Edge-safe session cookie signing (Web Crypto only — no Prisma, no bcrypt).
 // Middleware imports this file; src/lib/auth.ts builds on it for server code.
 
-const SESSION_SECRET = process.env.SESSION_SECRET ?? "dev-secret-change-in-production";
+const SESSION_SECRET = process.env.SESSION_SECRET ||
+  (process.env.NODE_ENV === "development" ? "local-development-only" : "");
 export const SESSION_COOKIE_NAME = "augurai_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 export interface SessionPayload {
   userId: string;
@@ -23,7 +24,14 @@ function base64UrlDecode(text: string): string {
   return atob(padded);
 }
 
+export function checkSessionSecret() {
+  if (SESSION_SECRET.trim().length < 32 || SESSION_SECRET === "change-me-to-a-long-random-string") {
+    throw new Error("Configure a private SESSION_SECRET before serving the app.");
+  }
+}
+
 async function sign(data: string): Promise<string> {
+  if (process.env.NODE_ENV === "production") checkSessionSecret();
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(SESSION_SECRET),

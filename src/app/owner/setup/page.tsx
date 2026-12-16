@@ -1,7 +1,7 @@
 // src/app/owner/setup/page.tsx
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 
 type Flock = {
@@ -23,9 +23,8 @@ type SetupData = {
 
 const inputCls =
   "w-full rounded-lg border border-gray-300 px-4 py-3 text-base focus:border-transparent focus:ring-2 focus:ring-green-600";
-const btnCls =
-  "rounded-lg bg-green-700 px-5 py-3 font-medium text-white hover:bg-green-800 disabled:opacity-50";
-const sectionCls = "space-y-4 rounded-xl border border-gray-200 bg-white p-5";
+const btnCls = "primary";
+const sectionCls = "space-y-4 panel";
 const labelCls = "mb-1 block text-sm font-medium text-gray-700";
 
 function Field({
@@ -41,10 +40,12 @@ function Field({
   type?: string;
   required?: boolean;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className={labelCls}>{label}</label>
+      <label htmlFor={id} className={labelCls}>{label}</label>
       <input
+        id={id}
         name={name}
         type={type}
         step={type === "number" ? "any" : undefined}
@@ -115,17 +116,16 @@ export default function SetupPage() {
     );
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white px-5 py-4">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <h1 className="text-xl font-semibold">Setup &amp; opening balances</h1>
-          <Link href="/owner/dashboard" className="font-medium text-green-700">
-            Dashboard
-          </Link>
-        </div>
+    <main className="frame narrow">
+      <header>
+        <Link href="/owner/dashboard" className="back-link mb-3">← Morning digest</Link>
+        <h1>Setup &amp; opening balances</h1>
+        <nav aria-label="Setup sections" className="flex flex-wrap gap-2 mt-5">
+          {["Farm","Sheds","Feed","Parties","Users"].map(label => <a className="secondary" key={label} href={`#${label}`}>{label}</a>)}
+        </nav>
       </header>
 
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+      <div className="space-y-6 py-6">
         {message && (
           <div
             className={`rounded-lg border px-4 py-3 text-sm ${
@@ -138,7 +138,7 @@ export default function SetupPage() {
           </div>
         )}
 
-        <section className={sectionCls}>
+        <section id="Farm" className={sectionCls}>
           <h2 className="text-lg font-medium">Farm</h2>
           <form onSubmit={submit("updateFarm")} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -149,7 +149,7 @@ export default function SetupPage() {
           </form>
         </section>
 
-        <section className={sectionCls}>
+        <section id="Sheds" className={sectionCls}>
           <h2 className="text-lg font-medium">Sheds &amp; opening birds</h2>
           {data.sheds.length === 0 && <p className="text-gray-600">No sheds yet. Add the first one below.</p>}
           {data.sheds.map((shed) => {
@@ -192,7 +192,7 @@ export default function SetupPage() {
           </form>
         </section>
 
-        <section className={sectionCls}>
+        <section id="Feed" className={sectionCls}>
           <h2 className="text-lg font-medium">Feed stock (opening)</h2>
           {data.feedItems.length === 0 && <p className="text-gray-600">No feed items yet.</p>}
           {data.feedItems.map((item) => (
@@ -216,7 +216,7 @@ export default function SetupPage() {
           </form>
         </section>
 
-        <section className={sectionCls}>
+        <section id="Parties" className={sectionCls}>
           <h2 className="text-lg font-medium">Parties &amp; opening outstanding</h2>
           {data.parties.length === 0 && <p className="text-gray-600">No parties yet.</p>}
           {data.parties.map((party) => (
@@ -246,7 +246,7 @@ export default function SetupPage() {
           </form>
         </section>
 
-        <section className={sectionCls}>
+        <section id="Users" className={sectionCls}>
           <h2 className="text-lg font-medium">Users</h2>
           {data.users.map((user) => (
             <form key={user.id} onSubmit={submit("resetPassword", { userId: user.id })} className="space-y-3">

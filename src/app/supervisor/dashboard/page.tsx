@@ -1,32 +1,20 @@
 // src/app/supervisor/dashboard/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useContext } from "react";
+import { CheckCircle2, ChevronRight, CloudOff, Warehouse } from "lucide-react";
+import { DayPicker } from "@/components/day-picker";
+import { InstallButton } from "@/components/install";
+import { Connection, OfflineLaunch } from "@/components/offline-launch";
 import { todayIST, yesterdayIST, formatDateIST, parseDateIST } from "@/lib/dates";
-
+import { loadWorkday, type EntryShed } from "@/lib/workday";
 import { draftKey, pendingDrafts, syncDraft } from "@/lib/drafts";
 
 export default function SupervisorDashboard() {
-  const router = useRouter();
-  const [date, setDate] = useState<string>(() => formatDateIST(yesterdayIST()));
-  const [sheds, setSheds] = useState<Array<{
-    id: string;
-    name: string;
-    capacityBirds: number;
-    flockId: string;
-    openingBirds: number;
-    report: {
-      id: string;
-      status: "DRAFT" | "SUBMITTED" | "LOCKED";
-      mortality: number;
-      eggsCollected: number;
-      eggsDamaged: number;
-      feedUsedKg: number;
-      waterLitres: number | null;
-      note: string | null;
-    } | null;
-  }>>([]);
+  const launch = useContext(OfflineLaunch);
+  const [date, setDate] = useState(() => launch?.date ?? formatDateIST(yesterdayIST()));
+  const [sheds, setSheds] = useState<EntryShed[]>([]);
+  const { offline, setOffline, attempt } = useContext(Connection);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -43,22 +31,18 @@ export default function SupervisorDashboard() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    async function load() {
-      const res = await fetch(`/api/supervisor/entry?date=${date}`, { signal });
-      if (res.status === 401 || res.status === 403) router.push("/login");
-      if (!res.ok) throw new Error("Failed to load sheds.");
-      return res.json();
-    }
     async function refresh() {
-      setLoading(true);
       setError(null);
       try {
-        const data = await load();
+        const data = await loadWorkday(date, signal);
+        if (signal.aborted) return;
+        setOffline(data.offline);
         const id = data.supervisorId;
         const keys = pendingDrafts(id);
         setSupervisorId(id);
         setSheds(data.sheds);
-        if (keys.length) {
+        setPending(keys);
+        if (keys.length && !data.offline) {
           setSyncing(true);
           for (const key of keys) {
             if (signal.aborted) return;
@@ -66,8 +50,8 @@ export default function SupervisorDashboard() {
             catch { setError("Some drafts could not sync. Open the pending entry to review it."); }
           }
           setPending(pendingDrafts(id));
-          setSheds((await load()).sheds);
-        } else setPending([]);
+          setSheds((await loadWorkday(date, signal)).sheds);
+        }
       } catch (e) {
         if (!signal.aborted) setError(e instanceof Error ? e.message : "Could not load sheds.");
       } finally {
@@ -75,12 +59,8 @@ export default function SupervisorDashboard() {
       }
     }
     void refresh();
-    window.addEventListener("online", refresh);
-    return () => {
-      controller.abort();
-      window.removeEventListener("online", refresh);
-    };
-  }, [date, router]);
+    return () => controller.abort();
+  }, [date, attempt, setOffline]);
 
   const getStatusLabel = (shed: typeof sheds[0]) => {
     if (shed.report) {
@@ -90,36 +70,30 @@ export default function SupervisorDashboard() {
     return "Pending";
   };
 
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-    router.push("/login");
-  };
+  const completed = sheds.filter(s => getStatusLabel(s) === "Submitted").length;
+  const remaining = sheds.length - completed;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4">
-      <header className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Supervisor Dashboard</h1>
-        <button
-          onClick={handleLogout}
-          className="px-4 py-2 bg-red-600 text-white rounded-lg text-base font-medium touch-target"
-        >
-          Logout
-        </button>
+    <main className="frame space-y-5 pb-10">
+      <header className="page-head">
+        <div><p className="eyebrow">Supervisor</p><h1 className="page-title">Daily entries</h1></div>
+        {offline ? <time className="muted text-sm">{date} · Saved on phone</time> : <DayPicker value={date} onChange={day => {
+          if (day === date) return;
+          // Never pair the new day's links with the previous day's statuses.
+          setLoading(true);
+          setSheds([]);
+          setDate(day);
+          window.history.replaceState(null, "", `?date=${day}`);
+        }} />}
       </header>
 
-      <div className="mb-6">
-        <label htmlFor="date-picker" className="block text-sm font-medium text-gray-700 mb-1">
-          Report Date
-        </label>
-        <input
-          id="date-picker"
-          type="date"
-          max={todayStr}
-          value={date}
-          onChange={e => { if (e.target.value) setDate(e.target.value); }}
-          className="w-full max-w-xs px-4 py-3 border border-gray-300 rounded-lg text-base touch-target bg-white"
-        />
-      </div>
+      {!loading && !!sheds.length && <section className="accounts-card" aria-label="Daily progress">
+        <div className="flex justify-between items-center gap-2">
+          <span className="font-medium">{remaining ? `${remaining} ${remaining === 1 ? "shed" : "sheds"} pending` : "All sheds submitted"}</span>
+          <span className="text-sm">{completed} of {sheds.length} done</span>
+        </div>
+        <progress aria-label="Submitted sheds" className="w-full mt-4" value={completed} max={sheds.length} />
+      </section>}
 
       {error && (
         <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700" role="alert">
@@ -129,47 +103,48 @@ export default function SupervisorDashboard() {
 
       {loading ? (
         <div className="text-center py-8 text-gray-500">Loading…</div>
+      ) : error && !sheds.length ? (
+        <a className="secondary" href="/supervisor/dashboard">Return to daily entries</a>
       ) : sheds.length === 0 ? (
         <div className="text-center py-8 text-gray-500">No active sheds with layer flocks.</div>
       ) : (
         <div className="space-y-4">
           {sheds.map(shed => (
-            <article
+            <a
               key={shed.id}
-              onClick={() => router.push(`/supervisor/entry/${shed.id}?date=${date}`)}
-              className="bg-white border border-gray-200 rounded-xl p-4 touch-target active:bg-gray-50 cursor-pointer"
+              href={`/supervisor/entry/${shed.id}?date=${date}`}
+              className="panel block shed-card"
             >
-              <div className="flex justify-between items-start">
-                <div>
-                  <h2 className="text-lg font-semibold text-gray-900">{shed.name}</h2>
-                  <p className="text-sm text-gray-500 mt-1">Opening birds: <span className="font-medium">{shed.openingBirds}</span></p>
-                </div>
-                <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                  shed.report?.status === "SUBMITTED" || shed.report?.status === "LOCKED"
-                    ? "bg-green-100 text-green-800"
-                    : shed.report?.status === "DRAFT"
-                    ? "bg-blue-100 text-blue-800"
-                    : "bg-yellow-100 text-yellow-800"
-                }`}>
-                  {getStatusLabel(shed)}
+              <div className="flex gap-3 items-center">
+                <span className="icon-tile" data-tone={getStatusLabel(shed) === "Submitted" ? "OK" : "UNKNOWN"}>
+                  {getStatusLabel(shed) === "Submitted" ? <CheckCircle2 size={21} /> : <Warehouse size={21} />}
                 </span>
+                <div className="flex-1">
+                  <h2 className="text-lg font-semibold text-gray-900">{shed.name}</h2>
+                  <p className="caption">{shed.openingBirds.toLocaleString("en-IN")} opening birds</p>
+                </div>
+                <span className="status" data-tone={getStatusLabel(shed) === "Submitted" ? "OK" : "UNKNOWN"}>
+                  {pending.includes(draftKey(supervisorId, shed.id, date)) ? "Pending sync" : getStatusLabel(shed)}
+                </span>
+                <ChevronRight size={18} className="muted" />
               </div>
               {pending.includes(draftKey(supervisorId, shed.id, date)) && (
                 <p className="mt-2 text-sm text-orange-600 flex items-center gap-1">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                  <CloudOff size={17} />
                   Saved on phone — will sync
                 </p>
               )}
-            </article>
+            </a>
           ))}
         </div>
       )}
 
+      {!offline && <InstallButton />}
       {syncing && (
         <div className="fixed bottom-4 right-4 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm shadow-lg">
           Syncing drafts…
         </div>
       )}
-    </div>
+    </main>
   );
 }

@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     const date = dateStr ? parseDateIST(dateStr) : yesterdayIST();
     if (!date) return NextResponse.json({ error: "Invalid date" }, { status: 400 });
 
+    const farm = await prisma.farm.findFirst({ select: { name: true } });
     const sheds = await prisma.shed.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest) {
       const alerts = await activeAlerts(tx);
       return { ...current, exceptions: alerts.map(a => ({
         severity: a.severity as Signal["severity"], message: a.message,
+        type: a.type, shedId: a.shedId,
       })) };
     });
     let totalEggs = 0;
@@ -51,13 +53,14 @@ export async function GET(req: NextRequest) {
       });
       if (!report) {
         const message = `${shed.name}: no entry submitted for ${formatDateIST(date)}`;
-        exceptions.push({ severity: "WARNING", message });
+        exceptions.push({ severity: "WARNING", message, type: "MISSING", shedId: shed.id });
         shedCards.push({
           id: shed.id,
           name: shed.name,
           status: "WARNING" as const,
           reasons: [message],
           variance: null,
+          productionTrend: [],
           productionPct: null,
           mortality: null,
           mortalityPct: null,
@@ -86,6 +89,7 @@ export async function GET(req: NextRequest) {
         status,
         reasons,
         variance,
+        productionTrend: [report, ...previous.slice(0, 6)].reverse().map(r => productionPct(r.eggsCollected, r.closingBirds)),
         productionPct: productionPct(report.eggsCollected, report.closingBirds),
         mortality: report.mortality,
         mortalityPct: mortalityPct(report.mortality, report.openingBirds),
@@ -124,6 +128,7 @@ export async function GET(req: NextRequest) {
     exceptions.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
     return NextResponse.json({
+      farmName: farm?.name,
       date: formatDateIST(date),
       totals: {
         eggs: totalEggs,

@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: augurai-tier1
+    runtime: node
+    region: singapore
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
+    # Render mounts the disk only at runtime, not during build or pre-deploy.
+    startCommand: npm run render:start
+    healthCheckPath: /api/health
+    disk:
+      name: augurai-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
+      - key: DATABASE_URL
+        value: file:/var/data/augurai.db
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: AUGURAI_INITIAL_OWNER_PASSWORD
+        sync: false
+      - key: AUGURAI_INITIAL_SUPERVISOR_PASSWORD
+        sync: false

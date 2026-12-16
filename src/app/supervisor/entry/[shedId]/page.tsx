@@ -1,37 +1,28 @@
 // src/app/supervisor/entry/[shedId]/page.tsx
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
+import { Suspense, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import { Connection, OfflineLaunch } from "@/components/offline-launch";
 import { formatDateIST, yesterdayIST } from "@/lib/dates";
-import { draftKey, syncDraft } from "@/lib/drafts";
+import { draftKey, pendingDrafts, syncDraft } from "@/lib/drafts";
+import { loadWorkday, updateSavedReport, type EntryShed } from "@/lib/workday";
+import { ArrowLeft, Bird, CheckCheck, Droplets, Egg, EggOff, HeartPulse, NotebookPen, Save, Send, Wheat } from "lucide-react";
 
-type Report = {
-  status: string;
-  mortality: number;
-  eggsCollected: number;
-  eggsDamaged: number;
-  feedUsedKg: number;
-  waterLitres: number | null;
-  note: string | null;
-  closingBirds: number;
-} | null;
-type Shed = { id: string; name: string; openingBirds: number; report: Report };
-
-const inputCls =
-  "w-full rounded-lg border border-gray-300 px-4 py-3 text-lg focus:border-transparent focus:ring-2 focus:ring-green-600";
-const labelCls = "mb-1 block text-sm font-medium text-gray-700";
+const icons = { mortality: HeartPulse, eggsCollected: Egg, eggsDamaged: EggOff, feedUsedKg: Wheat, waterLitres: Droplets, note: NotebookPen };
 
 function EntryForm() {
   const params = useParams<{ shedId: string }>();
   const searchParams = useSearchParams();
-  const shedId = params.shedId;
-  const date = searchParams.get("date") || formatDateIST(yesterdayIST());
+  const launch = useContext(OfflineLaunch);
+  const shedId = launch?.shedId ?? params.shedId;
+  const date = launch?.date || searchParams.get("date") || formatDateIST(yesterdayIST());
   const [supervisorId, setSupervisorId] = useState("");
   const key = draftKey(supervisorId, shedId, date);
 
-  const [shed, setShed] = useState<Shed | null>(null);
+  const [shed, setShed] = useState<EntryShed | null>(null);
+  const { offline, setOffline, attempt } = useContext(Connection);
+  const opened = useRef("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -51,21 +42,30 @@ function EntryForm() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setShed(null);
-    setResult(null);
-    setMessage(null);
-    fetch(`/api/supervisor/entry?date=${date}`, { signal: controller.signal })
-      .then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "Failed to load");
-        const found = (json.sheds as Shed[]).find((s) => s.id === shedId);
+    loadWorkday(date, controller.signal)
+      .then((json) => {
+        const found = json.sheds.find((s) => s.id === shedId);
         if (!found) throw new Error("Shed not found for this date.");
+        const localKey = draftKey(json.supervisorId, shedId, date);
+        if (opened.current && opened.current !== localKey) return window.location.reload();
+        setOffline(json.offline);
         setShed(found);
         setSupervisorId(json.supervisorId);
-        const localKey = draftKey(json.supervisorId, shedId, date);
         if (found.report && found.report.status !== "DRAFT") localStorage.removeItem(localKey);
         const local = localStorage.getItem(localKey);
+        if (!json.offline) {
+          if (local) void uploadDraft(localKey);
+          for (const other of pendingDrafts(json.supervisorId)) {
+            if (other !== localKey) void syncDraft(other).catch(() => {
+              setMessage({ type: "error", text: "Another draft needs review. Check All sheds." });
+            });
+          }
+        } else if (local) {
+          setMessage({ type: "success", text: "Saved on phone — pending sync. Will sync when online." });
+        }
+        // Re-check locks on reconnect without replacing unsaved edits.
+        if (opened.current === localKey) return;
+        opened.current = localKey;
         const draft = local ? JSON.parse(local) : found.report;
         setValues({
           mortality: String(draft?.mortality ?? ""),
@@ -79,23 +79,14 @@ function EntryForm() {
       .catch(e => { if (!controller.signal.aborted) setMessage({ type: "error", text: e.message }); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [shedId, date]);
-
-  useEffect(() => {
-    if (!supervisorId || loading) return;
-    const reconnect = () => {
-      if (localStorage.getItem(key)) void uploadDraft(key);
-    };
-    reconnect();
-    window.addEventListener("online", reconnect);
-    return () => window.removeEventListener("online", reconnect);
-  }, [key, supervisorId, loading]);
+  }, [shedId, date, attempt, setOffline]);
 
   async function uploadDraft(localKey: string) {
     setSaving(true);
     try {
       const result = await syncDraft(localKey);
       if (result === "locked") return window.location.reload();
+      if (result === "pending") setOffline(true);
       setMessage({ type: "success", text: result === "pending"
         ? "Saved on phone — pending sync. Will sync when online."
         : "Draft synced. Submit when ready." });
@@ -139,6 +130,10 @@ function EntryForm() {
   }
 
   async function send(submit: boolean) {
+    if (submit && (offline || !navigator.onLine)) {
+      setMessage({ type: "error", text: "Save a draft now. Reconnect to submit." });
+      return;
+    }
     const problem = guard();
     if (problem) {
       setMessage({ type: "error", text: problem });
@@ -157,10 +152,14 @@ function EntryForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload(submit)),
       });
-      if (res.status === 409) return window.location.reload();
+      if (res.status === 409) {
+        updateSavedReport({ supervisorId, shedId, date }, null);
+        return window.location.reload();
+      }
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Save failed");
       localStorage.removeItem(key);
+      updateSavedReport({ supervisorId, shedId, date }, json);
       setResult(json);
       setShed((s) => (s ? { ...s, report: json } : s));
       setMessage({ type: "success", text: "Submitted. This day is now locked." });
@@ -193,25 +192,21 @@ function EntryForm() {
   ];
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white px-5 py-4">
-        <div className="mx-auto flex max-w-xl items-center justify-between">
-          <h1 className="text-xl font-semibold">
-            {shed.name} · {date}
-          </h1>
-          <Link href={`/supervisor/dashboard?date=${date}`} className="font-medium text-green-700">
-            All sheds
-          </Link>
-        </div>
+    <main className="frame space-y-4 pb-6">
+      <header className="flex justify-between items-center">
+        <a href={`/supervisor/dashboard?date=${date}`} className="back-link"><ArrowLeft size={17} /> All sheds</a>
+        <time className="text-sm muted">{date} · IST</time>
       </header>
 
-      <div className="mx-auto max-w-xl space-y-5 px-4 py-6">
-        <p className="text-gray-700">
-          Opening birds: <strong>{shed.openingBirds.toLocaleString("en-IN")}</strong>
-        </p>
+      <div className="page-head">
+        <h1 className="page-title">{shed.name}</h1>
+        <p className="flex gap-2 items-center text-sm muted"><Bird size={18} />Opening birds <strong>{shed.openingBirds.toLocaleString("en-IN")}</strong></p>
+      </div>
 
+      <div className="space-y-4">
         {message && (
           <div
+            role={message.type === "error" ? "alert" : "status"}
             className={`rounded-lg border px-4 py-3 text-sm ${
               message.type === "success"
                 ? "border-green-200 bg-green-50 text-green-800"
@@ -223,7 +218,7 @@ function EntryForm() {
         )}
 
         {result && (
-          <div className="rounded-xl border border-gray-200 bg-white p-5 text-gray-800">
+          <div className="panel text-sm space-y-1">
             <p>Production: <strong>{result.productionPct ?? "—"}%</strong></p>
             <p>Mortality: <strong>{result.mortalityPct ?? "—"}%</strong></p>
             <p>Feed per bird: <strong>{result.feedPerBirdG ?? "—"} g</strong></p>
@@ -231,55 +226,66 @@ function EntryForm() {
         )}
 
         {locked ? (
-          <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-5 text-gray-800">
-            <p className="font-medium">Already submitted — read only.</p>
+          <div className="panel space-y-2">
+            <p className="font-medium flex gap-2 items-center mb-4 text-[#24613d]"><CheckCheck size={20} /> Already submitted — read only.</p>
             <p>Mortality: {shed.report?.mortality}</p>
             <p>Eggs collected: {shed.report?.eggsCollected}</p>
             <p>Eggs damaged: {shed.report?.eggsDamaged}</p>
             <p>Feed used: {shed.report?.feedUsedKg} kg</p>
+            <p>Water: {shed.report?.waterLitres == null ? "—" : `${shed.report.waterLitres} L`}</p>
             <p>Closing birds: {shed.report?.closingBirds}</p>
+            {shed.report?.note && <p>Note: {shed.report.note}</p>}
           </div>
         ) : (
           <form
-            className="space-y-4 rounded-xl border border-gray-200 bg-white p-5"
+            className="entry-form"
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               void send(true);
             }}
           >
-            {fields.map((f) => (
-              <div key={f.key}>
-                <label htmlFor={f.key} className={labelCls}>{f.label}</label>
+            <div className="panel">
+            {fields.map((f) => {
+              const Icon = icons[f.key];
+              return (
+              <div key={f.key} className="entry-field">
+                <label htmlFor={f.key}><Icon size={18} />{f.label}</label>
                 <input
                   id={f.key}
                   disabled={saving}
                   type={f.type}
-                  inputMode={f.type === "number" ? "decimal" : undefined}
+                  inputMode={f.type !== "number" ? undefined : f.key === "feedUsedKg" || f.key === "waterLitres" ? "decimal" : "numeric"}
+                  placeholder={f.type === "text" ? "Anything unusual?" : "—"}
+                  onFocus={e => { if (e.target.value === "0") e.target.select(); }}
                   min={f.type === "number" ? 0 : undefined}
                   step={f.key === "feedUsedKg" || f.key === "waterLitres" ? "any" : 1}
                   required={f.required}
                   value={values[f.key]}
                   onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                  className={inputCls}
+                  className="rounded-lg"
                 />
               </div>
-            ))}
-            <div className="flex gap-3 pt-2">
+            );})}
+            </div>
+            <div className="entry-actions">
+              <p className="caption text-center mb-3">{offline ? "Save a draft now. Reconnect to submit." : "Submitting makes this entry read-only."}</p>
+              <div className="flex gap-3">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void send(false)}
-                className="flex-1 rounded-lg border border-green-700 px-5 py-4 font-medium text-green-800 disabled:opacity-50"
+                className="secondary flex-1"
               >
-                Save draft
+                <Save size={18} /> Save draft
               </button>
               <button
                 type="submit"
-                disabled={saving}
-                className="flex-1 rounded-lg bg-green-700 px-5 py-4 font-medium text-white hover:bg-green-800 disabled:opacity-50"
+                disabled={saving || offline}
+                className="primary flex-1"
               >
-                {saving ? "Saving…" : "Submit"}
+                <Send size={18} />{saving ? "Saving…" : "Submit"}
               </button>
+              </div>
             </div>
           </form>
         )}

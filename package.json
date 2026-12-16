@@ -8,6 +8,9 @@
     "build": "next build",
     "test": "tsx --test tests/*.test.ts",
     "start": "next start",
+    "render:start": "tsx scripts/prepare-render.ts && next start -H 0.0.0.0",
+    "test:render": "tsx --test tests/render.integration.ts",
+    "db:backup": "tsx scripts/backup.ts",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed"
   },
@@ -15,8 +18,11 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/inter": "^5.3.2",
     "@prisma/client": "^6.0.0",
     "bcryptjs": "^3.0.0",
+    "lucide-react": "^1.93.0",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -1,3 +1,5 @@
+import { updateSavedReport } from "./workday";
+
 export const draftPrefix = (userId: string) => `augurai-draft-${userId}:`;
 export const draftKey = (userId: string, shedId: string, date: string) => `${draftPrefix(userId)}${shedId}-${date}`;
 
@@ -22,12 +24,13 @@ async function sendDraft(key: string): Promise<SyncResult> {
   const snapshot = localStorage.getItem(key);
   if (!snapshot) return "missing";
   if (!navigator.onLine) return "pending";
+  const entry = JSON.parse(snapshot);
   let res: Response;
   try {
     res = await fetch("/api/supervisor/entry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...JSON.parse(snapshot), submit: false }),
+      body: JSON.stringify({ ...entry, submit: false }),
     });
   } catch {
     return "pending";
@@ -35,7 +38,9 @@ async function sendDraft(key: string): Promise<SyncResult> {
   if (!res.ok && res.status !== 409) {
     throw new Error((await res.json()).error || "Could not sync the draft.");
   }
+  const report = res.ok ? await res.json() : null;
   if (localStorage.getItem(key) !== snapshot) return "pending";
+  updateSavedReport(entry, report);
   localStorage.removeItem(key);
   return res.ok ? "synced" : "locked";
 }

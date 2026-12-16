@@ -3,6 +3,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Check, ChevronRight, ClipboardList, Eye, EyeOff, LandPlot, LoaderCircle, LockKeyhole, Phone } from "lucide-react";
+import { Brand } from "@/components/brand";
+import { InstallButton } from "@/components/install";
+import { forgetWorkday } from "@/lib/workday";
+
+const demos = process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_LOCAL_DEMO === "1" ? [
+  { role: "Owner", icon: LandPlot, phone: "9876543210", password: "owner123" },
+  { role: "Supervisor", icon: ClipboardList, phone: "9876543211", password: "super123" },
+] : [];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -11,6 +20,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [visible, setVisible] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,6 +37,7 @@ export default function LoginPage() {
         setError(data.error || "Login failed");
         return;
       }
+      forgetWorkday();
       const target = data.role === "OWNER" ? "/owner/dashboard" : "/supervisor/dashboard";
       router.push(target);
       router.refresh();
@@ -38,59 +49,80 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-        <h1 className="text-2xl font-semibold text-gray-900 mb-6 text-center">AUGURAI</h1>
-        <form onSubmit={handleSubmit} className="space-y-5">
+    <main className="signin">
+      <div className="signin-art" aria-hidden="true" />
+      <div className="signin-content">
+        <div className="signin-brand flex items-center justify-between"><Brand /><InstallButton /></div>
+        <h1>Welcome back</h1>
+        <p className="muted mt-2">Sign in to your farm workspace.</p>
+        <form onSubmit={handleSubmit} className="space-y-5 mt-8">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm" role="alert">
               {error}
             </div>
           )}
           <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1.5">
-              Phone
-            </label>
+            <label htmlFor="phone" className="field-label">Phone number</label>
+            <div className="signin-input">
+            <Phone size={18} />
             <input
               id="phone"
               type="tel"
               autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full px-4 py-3.5 border border-gray-300 rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="9876543210"
+              placeholder="Enter phone number"
               required
               disabled={loading}
             />
+            </div>
           </div>
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1.5">
-              Password
-            </label>
+            <label htmlFor="password" className="field-label">Password</label>
+            <div className="signin-input">
+            <LockKeyhole size={18} />
             <input
               id="password"
-              type="password"
+              type={visible ? "text" : "password"}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3.5 border border-gray-300 rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="••••••••"
+              placeholder="Enter password"
               required
               disabled={loading}
             />
+            <button type="button" onClick={() => setVisible(v => !v)} aria-label={visible ? "Hide password" : "Show password"}>
+              {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+            </button>
+            </div>
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="primary w-full"
           >
-            {loading ? "Signing in…" : "Sign in"}
+            {loading ? <>Signing in… <LoaderCircle className="animate-spin" size={18} /></> : <>Sign in <ArrowRight size={18} /></>}
           </button>
         </form>
-        <p className="mt-6 text-center text-sm text-gray-500">
-          Demo: Owner <code className="bg-gray-100 px-1.5 py-0.5 rounded text-gray-700">9876543210 / owner123</code>{" "}
-          | Supervisor <code className="bg-gray-100 px-1.5 py-0.5 rounded text-gray-700">9876543211 / super123</code>
+        {demos.length > 0 && <>
+        <div className="demo-rule">Try a demo account</div>
+        <div className="grid grid-cols-2 gap-3">
+          {demos.map(({ role, phone: number, password: pass, icon: Icon }) => {
+            const selected = phone === number && password === pass;
+            return (
+              <button key={role} className="demo-role" disabled={loading} aria-pressed={selected}
+                onClick={() => { setPhone(number); setPassword(pass); setVisible(false); setError(""); }}>
+                <Icon size={19} />{role}
+                {selected ? <Check size={16} /> : <ChevronRight size={16} />}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-center text-xs muted mt-3" aria-live="polite">
+          {demos.some(d => d.phone === phone && d.password === password)
+            ? "Demo details filled in. Select Sign in to continue." : "Choose a role to fill in the sign-in details."}
         </p>
+        </>}
       </div>
     </main>
   );

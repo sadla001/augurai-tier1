@@ -1,7 +1,7 @@
 // src/app/owner/shed/[shedId]/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
@@ -24,29 +24,27 @@ type ShedData = {
   ledger: { date: string; opening: number; mortality: number; closing: number }[];
 };
 
-const STATUS_STYLES = {
-  OPTIMAL: "bg-green-100 text-green-800",
-  WARNING: "bg-amber-100 text-amber-800",
-  CRITICAL: "bg-red-100 text-red-800",
-} as const;
-
 function TrendChart({
   title,
   unit,
   values,
+  dates,
   color,
 }: {
   title: string;
   unit: string;
   values: (number | null)[];
+  dates: string[];
   color: string;
 }) {
+  const id = useId();
+  const [cursor, setCursor] = useState<number | null>(null);
   const points = values
     .map((v, i) => ({ v, i }))
     .filter((p): p is { v: number; i: number } => p.v !== null);
   if (points.length < 2) {
     return (
-      <section className="rounded-xl border border-gray-200 bg-white p-5">
+      <section className="panel">
         <h2 className="font-medium">{title}</h2>
         <p className="mt-2 text-gray-500">Not enough history yet.</p>
       </section>
@@ -54,27 +52,40 @@ function TrendChart({
   }
   const min = Math.min(...points.map((p) => p.v));
   const max = Math.max(...points.map((p) => p.v));
-  const range = max - min || 1;
+  const range = max - min;
   const width = 320;
   const height = 90;
   const pad = 6;
   const coords = points.map((p) => {
     const x = pad + (p.i / Math.max(1, values.length - 1)) * (width - 2 * pad);
-    const y = height - pad - ((p.v - min) / range) * (height - 2 * pad);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
+    const y = range ? height - pad - ((p.v - min) / range) * (height - 2 * pad) : height / 2;
+    return { x, y, ...p };
   });
-  const last = points[points.length - 1].v;
+  const current = coords[cursor ?? coords.length - 1] ?? coords[coords.length - 1];
+  const line = coords.map(p => `${p.x},${p.y}`).join(" ");
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5">
+    <section className="panel">
+      <h2>{title}</h2>
       <div className="flex items-baseline justify-between">
-        <h2 className="font-medium">{title}</h2>
-        <p className="text-sm text-gray-500">
-          latest <strong className="text-gray-900">{last}{unit}</strong> · range {min}{unit}–{max}{unit}
-        </p>
+        <strong className="figure">{current.v}{unit}</strong>
+        <time className="caption">{dates[current.i]}</time>
       </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="mt-3 w-full" role="img" aria-label={title}>
-        <polyline points={coords.join(" ")} fill="none" stroke={color} strokeWidth="2" />
-      </svg>
+      <div className="relative mt-4">
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full" aria-hidden="true">
+          <defs><linearGradient id={id} x2="0" y2="1">
+            <stop stopColor={color} stopOpacity=".2" /><stop offset="1" stopColor={color} stopOpacity=".01" />
+          </linearGradient></defs>
+          {[6,45,84].map(y => <path key={y} d={`M6 ${y}H314`} stroke="#dce6df" strokeDasharray="3 3" />)}
+          <polygon points={`${coords[0].x},90 ${line} ${coords[coords.length-1].x},90`} fill={`url(#${id})`} />
+          <polyline points={line} stroke={color} strokeWidth="2.5" strokeLinejoin="round" fill="none" />
+          <circle cx={current.x} cy={current.y} r="5" fill={color} stroke="white" strokeWidth="2" />
+        </svg>
+        <input type="range" aria-label={`Explore ${title}`} min="0" max={coords.length-1}
+          value={cursor ?? coords.length-1} aria-valuetext={`${dates[current.i]}: ${current.v}${unit}`}
+          className="absolute inset-0 opacity-0 w-full h-full cursor-ew-resize"
+          onChange={e => setCursor(Number(e.target.value))} />
+      </div>
+      <p className="caption flex justify-between mt-3"><span>Low {min}{unit}</span><span>High {max}{unit}</span></p>
     </section>
   );
 }
@@ -103,22 +114,15 @@ export default function ShedPage() {
     return <main className="flex min-h-screen items-center justify-center">Loading shed…</main>;
 
   const days = data.days.slice(-period);
+  const dates = days.map(d => d.date);
   return (
-    <main className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white px-5 py-4">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <h1 className="text-xl font-semibold">{data.shed.name}</h1>
-          <Link href="/owner/dashboard" className="font-medium text-green-700">
-            Morning digest
-          </Link>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-        <section className="rounded-xl border border-gray-200 bg-white p-5">
+    <main className="frame space-y-5">
+        <Link href="/owner/dashboard" className="back-link">← Morning digest</Link>
+        <h1>{data.shed.name}</h1>
+        <section className="panel">
           <div className="flex flex-wrap items-center gap-3">
-            <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_STYLES[data.status]}`}>
-              {data.status}
+            <span className="status" data-tone={days.length ? data.status : "UNKNOWN"}>
+              {days.length ? data.status : "Awaiting entry"}
             </span>
             {data.flock && (
               <p className="text-gray-700">
@@ -134,23 +138,28 @@ export default function ShedPage() {
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-gray-600">No warnings for the latest submitted day.</p>
+            <p className="mt-3 text-sm muted">{days.length ? "No warnings for the latest submitted day." : "Trends will appear after two entries."}</p>
           )}
         </section>
 
         <div className="flex gap-2 items-center">
-          <h2 className="font-semibold mr-auto">Submitted days</h2>
-          {[7, 30].map(n => (
-            <button key={n} onClick={() => setPeriod(n)} aria-pressed={period === n}
-              className="rounded-lg border bg-white px-4 py-2.5 aria-pressed:bg-gray-900 aria-pressed:text-white">{n} days</button>
-          ))}
+          <h2 className="mr-auto">Trends</h2>
+          <div className="segments">
+            {[7, 30].map(n => (
+              <button key={n} onClick={() => setPeriod(n)} aria-pressed={period === n}>{n} days</button>
+            ))}
+          </div>
         </div>
-        <TrendChart title="Egg production %" unit="%" color="#15803d" values={days.map((d) => d.productionPct)} />
-        <TrendChart title="Mortality (birds/day)" unit="" color="#b91c1c" values={days.map((d) => d.mortality)} />
-        <TrendChart title="Feed per bird (g)" unit="g" color="#b45309" values={days.map((d) => d.feedPerBirdG)} />
+        {days.length > 1 && <p className="caption">Drag across a chart to inspect a submitted day.</p>}
+        <div key={period} className="grid lg:grid-cols-3 gap-4">
+          <TrendChart dates={dates} title="Egg production" unit="%" color="#237352" values={days.map((d) => d.productionPct)} />
+          <TrendChart dates={dates} title="Mortality (birds/day)" unit="" color="#98603c" values={days.map((d) => d.mortality)} />
+          <TrendChart dates={dates} title="Feed per bird" unit=" g" color="#51747d" values={days.map((d) => d.feedPerBirdG)} />
+        </div>
 
-        <section className="rounded-xl border border-gray-200 bg-white p-5">
-          <h2 className="font-medium">Bird ledger</h2>
+        <section className="panel">
+          <h2>Bird ledger</h2>
+          <p className="caption mt-1">{data.ledger.length ? `Last ${data.ledger.length} entries` : "No submitted entries yet."}</p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -174,7 +183,6 @@ export default function ShedPage() {
             </table>
           </div>
         </section>
-      </div>
     </main>
   );
 }

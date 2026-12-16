@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { formatDateIST, todayIST } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
@@ -28,7 +29,7 @@ function Summary({ title, row }: {
     ["Locked revenue", money.format(row.lockedRevenueInr)],
   ];
   return (
-    <section className="rounded-xl border bg-white p-4 space-y-3">
+    <section className="panel space-y-4">
       <header className="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
         <h2 className="font-semibold">{title}</h2>
         <span className="text-sm text-gray-500">{row.entries} shed {row.entries === 1 ? "entry" : "entries"}</span>
@@ -56,12 +57,12 @@ export default async function ReportsPage({ searchParams }: Props) {
   const to = range ? formatDateIST(range.lte) : params.to;
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-6 space-y-5">
+    <main className="frame space-y-5">
       <Link href="/owner/dashboard" className="text-sm text-blue-700">← Morning digest</Link>
       <h1 className="text-2xl font-bold">Reports</h1>
       <form key={`${from}-${to}-${weekly}`} action="/owner/reports" method="get"
-        className="bg-white border rounded-xl p-4 space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 items-end gap-3 text-sm font-medium">
+        className="panel space-y-4">
+        <div className="grid min-[420px]:grid-cols-2 md:grid-cols-4 items-end gap-3 text-sm font-medium">
           <label className="min-w-0">From (IST)
             <input className={input} type="date" name="from" required defaultValue={from} max={today} />
           </label>
@@ -74,13 +75,13 @@ export default async function ReportsPage({ searchParams }: Props) {
               <option value="weekly">Weekly</option>
             </select>
           </label>
-          <button className="bg-gray-900 text-white rounded-lg px-3 py-3">Show report</button>
+          <button className="primary">Show report</button>
         </div>
         <div className="flex flex-wrap gap-2 border-t pt-3">
           {["daily", "sales"].map(file => (
             <button key={file} formAction="/api/owner/reports" name="csv" value={file}
-              className="text-sm font-medium rounded-lg px-3 py-2.5 border text-blue-800 hover:bg-blue-50">
-              {file === "daily" ? "Daily reports CSV" : "Sales CSV"} ↓
+              className="secondary">
+              <Download size={16} /> {file === "daily" ? "Daily reports CSV" : "Sales CSV"}
             </button>
           ))}
         </div>

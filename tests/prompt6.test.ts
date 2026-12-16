@@ -77,6 +77,18 @@ test("Tier 1 production acceptance checks on a disposable farm", { timeout: 1800
     const res = await request("/api/auth/login", "", { phone, password });
     return res.headers.get("set-cookie")!.split(";")[0];
   }
+  const manifest = await (await request("/manifest.json")).json();
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((icon: { purpose?: string }) => icon.purpose === "maskable"));
+  for (const { src, sizes } of [...manifest.icons, { src: "/apple-touch-icon.png", sizes: "180x180" }]) {
+    const png = Buffer.from(await (await request(src)).arrayBuffer());
+    assert.equal(png.toString("ascii", 1, 4), "PNG");
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, sizes);
+  }
+  assert.match((await request("/sw.js")).headers.get("content-type") || "", /javascript/);
+  const offline = await (await request("/offline")).text();
+  assert.doesNotMatch(offline, /Green Valley|owner123|super123|₹/);
   const owner = await login("9876543210", "owner123");
   const supervisor = await login("9876543211", "super123");
   const alerts = "/api/owner/alerts";
@@ -87,7 +99,7 @@ test("Tier 1 production acceptance checks on a disposable farm", { timeout: 1800
   assert.equal((await request("/", supervisor, undefined, 307)).headers.get("location"), "/supervisor/dashboard");
   for (const path of [alerts, reports, reports + "?csv=sales", reports + "?csv=daily",
     "/api/owner/digest", "/api/owner/feed", "/api/owner/sales", "/api/owner/setup", `/api/owner/shed/${seeded[0].shedId}`,
-    "/owner/reports", "/owner/alerts", "/owner/dashboard", "/owner/feed", "/owner/sales", "/owner/setup",
+    "/owner/reports", "/owner/alerts", "/owner/dashboard", "/owner/sheds", "/owner/feed", "/owner/sales", "/owner/setup",
     `/owner/shed/${seeded[0].shedId}`]) {
     await request(path, supervisor, undefined, 403);
     await request(path, owner);
@@ -107,6 +119,9 @@ test("Tier 1 production acceptance checks on a disposable farm", { timeout: 1800
   assert.equal(digest.totalOutstandingInr, 140166);
   assert.deepEqual(digest.sheds.map((s: { status: string }) => s.status), ["OPTIMAL", "CRITICAL", "OPTIMAL"]);
   const b = digest.sheds[1];
+  if (process.env.TEST_UI === "1") {
+    execFileSync(process.execPath, ["tests/browser.cjs", base, formatDateIST(today), b.id, "preview"], { stdio: "inherit" });
+  }
   assert.equal(b.closingBirds, 9417);
   assert.equal(b.productionPct, 87.36);
   assert.equal(b.mortalityPct, 0.1);

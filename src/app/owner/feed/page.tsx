@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatDateIST, todayIST } from "@/lib/dates";
+import { ALERTS } from "@/lib/alert-config";
+import { ArrowLeft, ChevronDown, Wheat } from "lucide-react";
 
 type FeedItem = {
   id: string;
@@ -118,36 +120,32 @@ export default function FeedPage() {
     }
   };
 
-  const statusColor = (status: FeedItem["status"]) =>
-    status === "UNKNOWN" ? "bg-gray-100 text-gray-600" :
-    status === "CRITICAL" ? "bg-red-100 text-red-800" :
-    status === "WARNING" ? "bg-amber-100 text-amber-800" :
-    "bg-green-100 text-green-800";
-
   const fmtInr = (n: number | null) =>
     n != null ? "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
 
   if (loading) return <div className="p-4 text-center">Loading…</div>;
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-12">
-      <header className="bg-white border-b px-4 py-3 sticky top-0 z-10 flex items-center gap-3">
-        <Link href="/owner/dashboard" className="text-blue-600 text-sm font-medium">← Back</Link>
-        <h1 className="text-lg font-semibold flex-1">Feed Management</h1>
+    <main className="frame space-y-5">
+      <header>
+        <Link href="/owner/dashboard" className="back-link mb-3"><ArrowLeft size={16} /> Morning digest</Link>
+        <h1>Feed stock</h1>
+        <p className="mt-2 text-sm muted">Estimated cover at {data?.avgDailyUsageKg ? `${data.avgDailyUsageKg.toLocaleString("en-IN")} kg/day across the farm` : "your farm’s recent usage rate"}.</p>
       </header>
 
-      <main className="p-4 space-y-6">
-        {error && <div className="bg-red-50 text-red-700 p-3 rounded text-sm">{error}</div>}
-        {success && <div className="bg-green-50 text-green-700 p-3 rounded text-sm">{success}</div>}
+        {error && <div role="alert" className="bg-red-50 text-red-700 p-3 rounded text-sm">{error}</div>}
+        {success && <div role="status" className="bg-green-50 text-green-700 p-3 rounded text-sm">{success}</div>}
 
+      <div className="grid gap-6 lg:grid-cols-2 items-start">
         {/* Record Receipt Form */}
-        <section className="bg-white rounded-lg border p-4 space-y-3">
+        <section className="panel space-y-4 lg:col-start-2 lg:row-start-1">
           <h2 className="font-medium text-gray-900">Record Receipt</h2>
-          <form onSubmit={handleReceiptSubmit} className="space-y-3">
+          {data?.items.length ? <form onSubmit={handleReceiptSubmit} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Feed Item</label>
                 <select
+                  aria-label="Feed item"
                   value={receiptForm.feedItemId}
                   onChange={e => setReceiptForm({ ...receiptForm, feedItemId: e.target.value })}
                   required
@@ -161,6 +159,8 @@ export default function FeedPage() {
                 <label className="block text-xs text-gray-500 mb-1">Date</label>
                 <input
                   type="date"
+                  aria-label="Receipt date"
+                  max={formatDateIST(todayIST())}
                   value={receiptForm.date}
                   onChange={e => setReceiptForm({ ...receiptForm, date: e.target.value })}
                   required
@@ -172,6 +172,7 @@ export default function FeedPage() {
               <label className="block text-xs text-gray-500 mb-1">Supplier Name</label>
               <input
                 type="text"
+                aria-label="Supplier name"
                 value={receiptForm.partyName}
                 onChange={e => setReceiptForm({ ...receiptForm, partyName: e.target.value })}
                 required
@@ -184,6 +185,7 @@ export default function FeedPage() {
                 <label className="block text-xs text-gray-500 mb-1">Vehicle No. (optional)</label>
                 <input
                   type="text"
+                  aria-label="Vehicle number"
                   value={receiptForm.vehicleNo}
                   onChange={e => setReceiptForm({ ...receiptForm, vehicleNo: e.target.value })}
                   placeholder="MH12AB1234"
@@ -194,6 +196,7 @@ export default function FeedPage() {
                 <label className="block text-xs text-gray-500 mb-1">Qty (kg)</label>
                 <input
                   type="number"
+                  aria-label="Quantity (kg)"
                   step="0.01"
                   min="0.01"
                   value={receiptForm.qtyKg}
@@ -207,6 +210,7 @@ export default function FeedPage() {
               <label className="block text-xs text-gray-500 mb-1">Total Cost ₹ (optional)</label>
               <input
                 type="number"
+                aria-label="Total cost in rupees"
                 step="0.01"
                 min="0"
                 value={receiptForm.totalCostInr}
@@ -222,36 +226,36 @@ export default function FeedPage() {
             >
               {submitting === "receipt" ? "Saving…" : "Record Receipt"}
             </button>
-          </form>
+          </form> : <Link href="/owner/setup" className="secondary">Set up feed items</Link>}
         </section>
 
         {/* Feed Items */}
-        <section>
-          <h2 className="font-medium text-gray-900 mb-3">Feed Items</h2>
+        <section className="row-start-1 col-start-1">
+          <h2 className="mb-3">Feed items</h2>
           <div className="space-y-3">
             {data?.items.map(item => (
-              <div key={item.id} className="bg-white rounded-lg border p-4 space-y-3">
+              <div key={item.id} className="panel">
                 <div className="flex items-start justify-between gap-3">
+                  <span className="icon-tile" data-tone={item.status}><Wheat size={19} /></span>
                   <div className="flex-1 min-w-0">
                     <h3 className="font-medium text-gray-900 truncate">{item.name}</h3>
-                    <p className="text-sm text-gray-500">{item.currentStockKg.toFixed(2)} kg • {item.unit}</p>
+                    <p className="text-sm muted">{item.currentStockKg.toLocaleString("en-IN")} kg</p>
                   </div>
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColor(item.status)}`}>
-                    {item.status}
+                  <span className="status" data-tone={item.status}>
+                    {item.daysRemaining === null ? "No usage" : `${item.daysRemaining} days left`}
                   </span>
                 </div>
-                <div className="flex items-center gap-4 text-sm">
-                  <span className={`${statusColor(item.status)} rounded px-2`}>
-                    {item.daysRemaining === null ? "— days" : `${item.daysRemaining} days left`}
-                  </span>
-                  <span className="text-gray-500">Avg use: {data.avgDailyUsageKg.toFixed(2)} kg/day</span>
+                <div className="stock-bar">
+                  <span data-tone={item.status} style={{width: `${Math.min(100, (item.daysRemaining ?? 0) / ALERTS.warningFeedDays * 100)}%`}} />
                 </div>
-
+                <details>
+                <summary className="inline-flex items-center gap-1 text-sm muted cursor-pointer py-2">Adjust stock <ChevronDown size={15} /></summary>
                 {/* Adjust Stock Form */}
                 <form onSubmit={e => handleAdjustSubmit(item.id, e)} className="flex items-center gap-2 border-t pt-3">
                   <label className="text-xs text-gray-500">Adjust to (kg):</label>
                   <input
                     type="number"
+                    aria-label={`New ${item.name} stock in kg`}
                     step="0.01"
                     min="0"
                     value={adjustForms[item.id] || ""}
@@ -268,16 +272,18 @@ export default function FeedPage() {
                     {submitting === `adjust-${item.id}` ? "…" : "Set"}
                   </button>
                 </form>
+                </details>
               </div>
             ))}
-            {!data?.items.length && <p className="text-center text-gray-500 py-4">No feed items. Add via database.</p>}
+            {!data?.items.length && <p className="muted">No opening feed balances yet.</p>}
           </div>
         </section>
 
+      </div>
         {/* Recent Receipts */}
         <section>
           <h2 className="font-medium text-gray-900 mb-3">Recent Receipts</h2>
-          <div className="bg-white rounded-lg border overflow-hidden">
+          <div className="panel">
             {data?.receipts.length ? (
               <div className="divide-y">
                 {data.receipts.map(r => (
@@ -300,7 +306,6 @@ export default function FeedPage() {
             )}
           </div>
         </section>
-      </main>
-    </div>
+    </main>
   );
 }

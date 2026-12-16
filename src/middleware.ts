@@ -20,10 +20,10 @@ export async function middleware(req: NextRequest) {
 
   const cookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = await parseSessionCookie(cookie);
+  const origin = process.env.RENDER_EXTERNAL_URL || req.url;
 
   if (!session) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/login";
+    const url = new URL("/login", origin);
     url.searchParams.set("redirect", pathname);
     return NextResponse.redirect(url);
   }
@@ -33,9 +33,7 @@ export async function middleware(req: NextRequest) {
     return new NextResponse("Forbidden", { status: 403 });
   }
   if (matches(pathname, SUPERVISOR_PATHS) && session.role !== "SUPERVISOR") {
-    const url = req.nextUrl.clone();
-    url.pathname = "/owner/dashboard";
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(new URL("/owner/dashboard", origin));
   }
 
   return NextResponse.next();

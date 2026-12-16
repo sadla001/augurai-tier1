@@ -1,14 +1,16 @@
 # AUGURAI · five-minute owner demo
 
 Before the meeting, run `npm run demo` from the project root. Wait for **Ready**,
-open [the demo](http://127.0.0.1:3001) and sign in as owner with `9876543210` /
-`owner123`. Use the default date (yesterday in India). Check for three alerts.
+open [the demo](http://127.0.0.1:3001) and press **Owner → Sign in**.
+Use the default date (yesterday in India). Check for three alerts.
+If another demo is running, use `DEMO_PORT=3002 npm run demo` and open
+[port 3002](http://127.0.0.1:3002) in a private window.
 This demo uses its own temporary database. Stop it with Ctrl+C and run the
 command again for a clean rehearsal. No need to reset `prisma/dev.db`.
 
 ## 0:00–0:45 · Morning digest
 
-**Click:** Start on **Owner Dashboard**. Point to **Active alerts & missing entries**,
+**Click:** Start on **Morning digest**. Point to **Needs attention**,
 then **Farm totals** and the three shed cards.
 
 **Say:** “Which shed would you visit first? Yesterday we collected 19,831 eggs
@@ -18,7 +20,7 @@ normal. Shed B is the one I’d check first.”
 ## 0:45–2:00 · Check Shed B
 
 **Click:** Point to Shed B’s baseline comparison. Open **Shed B → 7 days**.
-Compare **Mortality (birds/day)** with **Feed per bird (g)**. Scroll to
+Compare **Mortality (birds/day)** with **Feed per bird**. Drag across the charts to see individual days. Scroll to
 **Bird ledger**. Return via **Morning digest → Alerts**. On the Shed B
 alert, enter `Supervisor asked to check birds and drinkers` and click
 **Acknowledge → History**.
@@ -47,7 +49,7 @@ farm-wide usage, not a measured ingredient breakdown.
 
 ## 3:00–4:30 · Price a dispatch and record a partial payment
 
-**Click:** **← Back → Sales**. Show **Pending Price Locks → Delhi Egg Traders**.
+**Click:** **Sales**. Show **Pending Price Locks → Delhi Egg Traders**.
 Click **Set Price**, type `5.50` in **Rate/egg ₹**, and pause at `79805.00`
 in **Lump sum ₹**. Click **Lock**.
 
@@ -65,7 +67,7 @@ see the balance by buyer before I make collection calls.”
 
 ## 4:30–5:00 · Close the loop
 
-**Click:** **← Back → Reports → Weekly → Show report**. Point to **Daily reports CSV**
+**Click:** **Reports → Weekly → Show report** (on a phone, find **Reports** under **More**). Point to **Daily reports CSV**
 and **Sales CSV**. Return to **Morning digest → Alerts → History**.
 
 **Say:** “The supervisor records the shed numbers without seeing any money.

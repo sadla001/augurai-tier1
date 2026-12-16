@@ -5,6 +5,10 @@ For a clean rehearsal, run `npm run demo` after installation and open
 script](DEMO.md). Every launch uses a fresh temporary farm and build; stop
 with Ctrl+C. Your development database is not reset.
 
+For a persistent HTTPS demo on a phone, follow the [Render deployment
+guide](RENDER.md). The hosted build uses private passwords, not the demo
+passwords below.
+
 Demoable layer-farm app: supervisor logs yesterday's shed numbers, owner sees a
 morning digest with exceptions first. Built prompt by prompt with Nemotron 3
 Ultra; Muse assembles the code Ultra returns into these files and verifies it
@@ -51,6 +55,13 @@ runs.
   reports and two CSV exports.
 - Prompt 7 — Tier 1 acceptance checks, mobile offline sync, role-based home
   routing, baseline comparisons, live two-way pricing and a repeatable demo.
+- Prompt 8 — branded sign-in, mobile owner navigation, direct actions from the
+  digest, interactive shed charts and compact supervisor entries. On a phone,
+  use **More** for Reports, Alerts, Setup and sign-out.
+- Prompt 9 — installable web app with standalone launch, Android and Apple
+  icons, offline supervisor workday and draft recovery.
+- Prompt 10 — Render Blueprint, initial migration, hosted first-run setup,
+  SQLite backups and a local deployment rehearsal (`npm run test:render`).
 
 Note: on Muse's machine the Prisma engine download host was unreachable, so
 install/generate there used
@@ -61,7 +72,7 @@ A normal machine should not need it.
 
 ```bash
 npm install
-cp .env.example .env   # DATABASE_URL="file:./dev.db"
+cp .env.example .env   # Only if .env doesn't already exist; set a random SESSION_SECRET.
 npx prisma db push
 npx prisma db seed
 npm run dev
@@ -70,6 +81,33 @@ npm run dev
 Open http://localhost:3000. Signed-out visitors go to `/login`; signed-in
 visitors go to their role dashboard.
 
+## Install AUGURAI
+
+Use a production build (`npm run demo` for a disposable preview). The worker
+is disabled in `npm run dev`. On the Mac, open the demo in a regular Chrome
+window and select **Install app** at sign-in. The control is also available
+in the owner menu and under the supervisor shed list.
+
+The demo's `127.0.0.1` address only works on its own computer. Phone installation
+requires a reachable HTTPS deployment (Prompt 10), not a plain HTTP LAN link.
+
+- **Android:** Open the HTTPS site in Chrome. Tap **Install app** or use
+  **⋮ → Add to Home screen → Install**.
+- **iPhone:** In Safari choose **Share → Add to Home Screen**, enable
+  **Open as Web App** if offered, then tap **Add**.
+
+Open the home-screen icon while online and sign in. A supervisor should open
+the desired report date first. The last opened day and its sheds can then be
+reopened offline. Use **Save draft** before leaving a form. Drafts sync when
+the app is open and reconnected, or the next time that supervisor opens it
+online. **Submit** always requires a connection and is never automatic.
+The service worker caches a public shell and static assets, not authenticated
+pages, API responses or financial records. The day snapshot is stored locally,
+expires with the supervisor login and is cleared on sign-out. Unsynced drafts
+remain on that browser for the original account. Use a trusted device;
+clearing site data before syncing can erase pending work. Close all app
+windows and reopen online to pick up a waiting update.
+
 ## Acceptance tests
 
 `npm test` builds and runs an isolated production app with a temporary SQLite
@@ -77,12 +115,13 @@ database. It verifies role restrictions, seeded math, alert deduplication,
 both price lock modes and partial payment, stock thresholds and recovery,
 entry validation and locking, CSV reconciliation, and an empty farm setup.
 
-`TEST_UI=1 npm test` also exercises the mobile-width login, offline draft
-save, reconnect without leaving the form, reload, submission and read-only
-state, plus live pricing and the post-lock balance in Chromium. This optional
+`TEST_UI=1 npm test` also exercises Chromium installability, mobile-width login,
+offline relaunch, draft recovery, reconnect, submission and read-only
+state, sign-out, owner fallback, live pricing and the post-lock balance. It checks
+for horizontal overflow on owner and supervisor screens; set `PREVIEW_DIR`
+to an existing folder to capture PNGs during this pass. This optional
 pass needs Puppeteer with Chrome available (tested with Puppeteer 24.1.1;
 install locally with `npm install --no-save --package-lock=false puppeteer@24`).
-Offline mode assumes the entry form has loaded before connectivity drops.
 
 ## Alerts and reports
 

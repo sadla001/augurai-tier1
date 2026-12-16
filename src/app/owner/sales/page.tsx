@@ -4,6 +4,7 @@
 import { useEffect, useState, FormEvent } from "react";
 import Link from "next/link";
 import { salePrice } from "@/lib/calculations";
+import { ArrowLeft, ReceiptText, Wallet } from "lucide-react";
 import { formatDateIST, todayIST } from "@/lib/dates";
 
 const INR = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -107,21 +108,23 @@ export default function SalesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-6">
-      <Link href="/owner/dashboard" className="inline-flex items-center text-blue-600 mb-4">← Back</Link>
+    <main className="frame sales">
+      <Link href="/owner/dashboard" className="back-link mb-3"><ArrowLeft size={16} /> Morning digest</Link>
 
       <header className="mb-4">
-        <h1 className="text-xl font-bold">Sales</h1>
+        <h1>Sales &amp; accounts</h1>
         {data && (
-          <div className="grid grid-cols-2 gap-2 mt-2 text-sm bg-white p-3 rounded shadow">
-            <div>Pending Locks: <span className="font-medium text-orange-600">{data.pendingCount}</span></div>
-            <div>Total Outstanding: <span className="font-medium text-red-600">₹{INR(data.totalOutstandingInr)}</span></div>
+          <div className="grid sm:grid-cols-2 gap-3 my-5">
+            <div className="accounts-card"><div className="flex gap-2 items-center text-sm"><Wallet size={18} /> Total outstanding</div>
+              <strong className="figure">₹{INR(data.totalOutstandingInr)}</strong></div>
+            <div className="panel"><div className="flex gap-2 items-center text-sm muted"><ReceiptText size={18} />Pending price locks</div>
+              <strong className="figure">{data.pendingCount}</strong><p className="caption mt-1">Unpriced sales are excluded from outstanding.</p></div>
           </div>
         )}
       </header>
 
-      {error && <div className="mb-4 p-3 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
-      {success && <div className="mb-4 p-3 bg-green-50 text-green-700 rounded text-sm">{success}</div>}
+      {error && <div role="alert" className="mb-4 p-3 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
+      {success && <div role="status" className="mb-4 p-3 bg-green-50 text-green-700 rounded text-sm">{success}</div>}
 
       {loading ? (
         <div className="text-center py-8 text-gray-500">Loading…</div>
@@ -135,13 +138,14 @@ export default function SalesPage() {
               <h2 className="font-semibold mb-2 text-orange-700">Pending Price Locks</h2>
               <div className="space-y-3">
                 {pendingSales.map(s => (
-                  <div key={s.id} className="bg-white p-3 rounded shadow border-l-4 border-orange-400">
+                  <div key={s.id} className="panel">
                     <div className="flex justify-between text-sm">
                       <span className="font-medium">{s.partyName}</span>
-                      <span className="text-orange-600">{s.ageDays}d ago</span>
+                      <span className="status" data-tone="INFO">{s.ageDays}d ago</span>
                     </div>
-                    <div className="text-xs text-gray-600 mt-1">
-                      {s.date} • {s.vehicleNo || "—"} • Std:{s.eggsStandard} Jumbo:{s.eggsJumbo} Small:{s.eggsSmall} Dmg:{s.eggsDamaged} = <b>{s.totalEggs}</b>
+                    <div className="text-sm mt-2">
+                      <b>{s.totalEggs.toLocaleString("en-IN")} billable eggs</b> · {s.date} {s.vehicleNo}
+                      <p className="caption mt-1">Standard {s.eggsStandard} · Jumbo {s.eggsJumbo} · Small {s.eggsSmall} · {s.eggsDamaged} damaged (excluded)</p>
                     </div>
                     {lockForm?.saleId === s.id ? (
                       <form onSubmit={e => handleLock(e, s.id)} className="mt-3 flex items-end gap-3 flex-wrap">
@@ -157,10 +161,10 @@ export default function SalesPage() {
                           </label>
                         ))}
                         <button type="submit" disabled={!preview} className="px-4 py-2 bg-orange-700 text-white text-sm rounded disabled:opacity-50">Lock</button>
-                        <button type="button" onClick={() => setLockForm(null)} className="px-3 py-1 bg-gray-200 text-sm rounded">Cancel</button>
+                        <button type="button" onClick={() => setLockForm(null)} className="secondary">Cancel</button>
                       </form>
                     ) : (
-                      <button onClick={() => setLockForm({ saleId: s.id, mode: "rate", value: "" })} className="mt-2 text-sm text-orange-600 underline">Set Price</button>
+                      <button onClick={() => setLockForm({ saleId: s.id, mode: "rate", value: "" })} className="mt-4 secondary">Set Price</button>
                     )}
                   </div>
                 ))}
@@ -168,39 +172,39 @@ export default function SalesPage() {
             </section>
           )}
 
-          {/* Parties & Payment */}
+          <div className="grid lg:grid-cols-2 gap-5">
           <section className="mb-6">
             <h2 className="font-semibold mb-2">Parties & Outstanding</h2>
-            <form onSubmit={handlePayment} className="bg-white p-3 rounded shadow space-y-2 mb-4">
-              <div className="grid grid-cols-2 gap-2">
+            <form onSubmit={handlePayment} className="panel space-y-3 mb-4">
+              <div className="grid sm:grid-cols-2 gap-2">
                 <select aria-label="Payment party" value={paymentPartyId} onChange={e => { setPaymentPartyId(e.target.value); setPaymentSaleId(""); }} className="px-2 py-1 border rounded text-sm" required>
                   <option value="">Select Party</option>
                   {data.parties.map(p => <option key={p.id} value={p.id}>{p.name} ({p.type})</option>)}
                 </select>
-                <select value={paymentSaleId} onChange={e => setPaymentSaleId(e.target.value)} className="px-2 py-1 border rounded text-sm">
+                <select aria-label="Payment for sale" value={paymentSaleId} onChange={e => setPaymentSaleId(e.target.value)} className="px-2 py-1 border rounded text-sm">
                   <option value="">Optional Sale</option>
                   {data.sales.filter(s => s.partyId === paymentPartyId).map(s => <option key={s.id} value={s.id}>{s.date} • {s.totalEggs} eggs</option>)}
                 </select>
               </div>
               <div className="grid sm:grid-cols-3 gap-2">
-                <input type="number" step="0.01" min="0.01" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} placeholder="Amount ₹" className="px-2 py-1 border rounded text-sm" required />
-                <select value={paymentMode} onChange={e => setPaymentMode(e.target.value as "CASH" | "BANK")} className="px-2 py-1 border rounded text-sm">
+                <input type="number" inputMode="decimal" aria-label="Amount in rupees" step="0.01" min="0.01" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} placeholder="Amount ₹" className="px-2 py-1 border rounded text-sm" required />
+                <select aria-label="Payment mode" value={paymentMode} onChange={e => setPaymentMode(e.target.value as "CASH" | "BANK")} className="px-2 py-1 border rounded text-sm">
                   <option value="CASH">CASH</option>
                   <option value="BANK">BANK</option>
                 </select>
-                <input type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="px-2 py-1 border rounded text-sm" max={formatDateIST(todayIST())} />
+                <input type="date" aria-label="Payment date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="px-2 py-1 border rounded text-sm" max={formatDateIST(todayIST())} />
               </div>
-              <input type="text" value={paymentNote} onChange={e => setPaymentNote(e.target.value)} placeholder="Note (optional)" className="px-2 py-1 border rounded text-sm" />
+              <input type="text" value={paymentNote} onChange={e => setPaymentNote(e.target.value)} placeholder="Note (optional)" className="w-full px-3 py-2" />
               <button type="submit" className="px-4 py-1 bg-green-600 text-white text-sm rounded">Record Payment</button>
             </form>
-            <div className="space-y-2">
+            <div className="panel divide-y">
               {data.parties.map(p => (
-                <div key={p.id} className="bg-white p-3 rounded shadow flex justify-between items-center">
+                <div key={p.id} className="py-3 flex justify-between gap-3 items-center text-sm">
                   <div>
                     <div className="font-medium">{p.name} <span className="text-xs text-gray-500 ml-1">({p.type})</span></div>
                     <div className="text-xs text-gray-500">{p.phone || "—"}</div>
                   </div>
-                  <span className={`font-medium ${p.outstandingInr > 0 ? "text-red-600" : "text-green-600"}`}>₹{INR(p.outstandingInr)}</span>
+                  <span className="font-semibold shrink-0">₹{INR(p.outstandingInr)}</span>
                 </div>
               ))}
             </div>
@@ -209,16 +213,16 @@ export default function SalesPage() {
           {/* New Dispatch */}
           <section className="mb-6">
             <h2 className="font-semibold mb-2">New Dispatch</h2>
-            <form onSubmit={handleDispatch} className="bg-white p-3 rounded shadow space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <select value={dispatchPartyId} onChange={e => setDispatchPartyId(e.target.value)} className="px-2 py-1 border rounded text-sm" required>
+            <form onSubmit={handleDispatch} className="panel space-y-3">
+              <div className="grid sm:grid-cols-2 gap-2">
+                <select aria-label="Dispatch buyer" value={dispatchPartyId} onChange={e => setDispatchPartyId(e.target.value)} className="px-2 py-1 border rounded text-sm" required>
                   <option value="">Select Party</option>
                   {data.parties.filter(p => p.type === "BUYER").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-                <input type="date" value={dispatchDate} onChange={e => setDispatchDate(e.target.value)} className="px-2 py-1 border rounded text-sm" max={formatDateIST(todayIST())} required />
+                <input type="date" aria-label="Dispatch date" value={dispatchDate} onChange={e => setDispatchDate(e.target.value)} className="px-2 py-1 border rounded text-sm" max={formatDateIST(todayIST())} required />
               </div>
-              <input type="text" value={dispatchVehicle} onChange={e => setDispatchVehicle(e.target.value)} placeholder="Vehicle No (optional)" className="px-2 py-1 border rounded text-sm" />
-              <div className="grid grid-cols-4 gap-2 text-center">
+              <input type="text" value={dispatchVehicle} onChange={e => setDispatchVehicle(e.target.value)} placeholder="Vehicle No (optional)" className="w-full px-3 py-2" />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div><label className="block text-xs text-gray-500">Standard</label><input type="number" min="0" value={dispatchStd} onChange={e => setDispatchStd(e.target.value)} className="w-full px-2 py-1 border rounded text-sm" /></div>
                 <div><label className="block text-xs text-gray-500">Jumbo</label><input type="number" min="0" value={dispatchJumbo} onChange={e => setDispatchJumbo(e.target.value)} className="w-full px-2 py-1 border rounded text-sm" /></div>
                 <div><label className="block text-xs text-gray-500">Small</label><input type="number" min="0" value={dispatchSmall} onChange={e => setDispatchSmall(e.target.value)} className="w-full px-2 py-1 border rounded text-sm" /></div>
@@ -228,10 +232,11 @@ export default function SalesPage() {
             </form>
           </section>
 
+          </div>
           {/* Recent Sales */}
           <section>
             <h2 className="font-semibold mb-2">Recent Sales</h2>
-            <div className="bg-white rounded shadow overflow-x-auto">
+            <div className="panel overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50">
                   <tr className="text-left">
@@ -259,6 +264,6 @@ export default function SalesPage() {
           </section>
         </fieldset>
       ) : null}
-    </div>
+    </main>
   );
 }

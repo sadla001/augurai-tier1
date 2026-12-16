@@ -1,6 +1,12 @@
 node_modules/
 .next/
 .env
-prisma/dev.db
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+backups/
 *.tsbuildinfo
 next-env.d.ts

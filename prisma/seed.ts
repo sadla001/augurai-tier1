@@ -3,11 +3,9 @@
 // Run: npx prisma db seed
 // Uses bcryptjs for password hashing (npm i bcryptjs @types/bcryptjs)
 
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { refreshAlerts } from "../src/lib/alerts";
-
-const prisma = new PrismaClient();
 
 // Fixed seed for reproducible "random" data
 const SEED = 123456789;
@@ -48,12 +46,11 @@ async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
 }
 
-async function main() {
-  console.log("🌱 Seeding AUGURAI Tier 1 demo data...");
-
-  // ============================================================
-  // 1. CLEAR EXISTING DEMO DATA (safe re-run)
-  // ============================================================
+async function resetLocalDemo(prisma: Prisma.TransactionClient) {
+  if (process.env.RENDER || process.env.NODE_ENV === "production" ||
+      process.env.DATABASE_URL?.startsWith("file:/var/data/")) {
+    throw new Error("Demo reset is disabled for hosted databases.");
+  }
   await prisma.auditLog.deleteMany();
   await prisma.alert.deleteMany();
   await prisma.payment.deleteMany();
@@ -67,12 +64,18 @@ async function main() {
   await prisma.farm.deleteMany();
   await prisma.user.deleteMany();
   console.log("  ✓ Cleared existing data");
+  await populateDemo(prisma, "owner123", "super123");
+}
 
+// The hosted bootstrap uses only this insert-only path, in one transaction.
+export async function populateDemo(prisma: Prisma.TransactionClient, ownerPass: string, supervisorPass: string) {
+  seedState = SEED;
+  console.log("🌱 Seeding AUGURAI Tier 1 demo data...");
   // ============================================================
   // 2. USERS (demo logins)
   // ============================================================
-  const ownerPassword = await hashPassword("owner123");
-  const supervisorPassword = await hashPassword("super123");
+  const ownerPassword = await hashPassword(ownerPass);
+  const supervisorPassword = await hashPassword(supervisorPass);
 
   const owner = await prisma.user.create({
     data: {
@@ -419,18 +422,18 @@ async function main() {
   await prisma.flock.update({ where: { id: flock2.id }, data: { currentBirds: openingBirds[shed2.id] } });
   await prisma.flock.update({ where: { id: flock3.id }, data: { currentBirds: openingBirds[shed3.id] } });
 
-  await prisma.$transaction(tx => refreshAlerts(tx, today));
+  await refreshAlerts(prisma, today);
   console.log("  ✓ Active alerts:", (await prisma.alert.findMany()).map(a => a.type).join(", "));
-  console.log("\n✅ Seed complete. Demo logins:");
-  console.log("   OWNER      phone 9876543210  password owner123");
-  console.log("   SUPERVISOR phone 9876543211  password super123");
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  prisma.$transaction(resetLocalDemo, { timeout: 60_000 })
+    .then(() => {
+      console.log("\n✅ Seed complete. Demo logins:");
+      console.log("   OWNER      phone 9876543210  password owner123");
+      console.log("   SUPERVISOR phone 9876543211  password super123");
+    })
+    .catch(error => { console.error(error); process.exitCode = 1; })
+    .finally(() => prisma.$disconnect());
+}
