@@ -1,0 +1,292 @@
+// prisma/schema.prisma
+// AUGURAI Tier 1 — Prisma schema (SQLite demo, Postgres-compatible)
+// All IDs use cuid() for cross-database compatibility
+// MONEY/KG PRECISION: Float used for Decimal; app rounds to 2dp (INR) / 3dp (kg) in calculations.ts
+// DATE-ONLY FIELDS: stored as DateTime at midnight Asia/Kolkata (app layer enforces)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// MODELS
+// ============================================================
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  phone         String   @unique
+  passwordHash  String
+  role          String   @default("SUPERVISOR") // OWNER | SUPERVISOR
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  enteredReports     DailyReport[] @relation("ReportEnteredBy")
+  lockedReports      DailyReport[] @relation("ReportLockedBy")
+  feedReceipts       FeedReceipt[]
+  sales              Sale[]
+  acknowledgedAlerts Alert[]       @relation("AlertAcknowledgedBy")
+  auditLogs          AuditLog[]
+
+  @@index([phone])
+  @@map("users")
+}
+
+model Farm {
+  id          String   @id @default(cuid())
+  name        String
+  location    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  sheds       Shed[]
+  feedItems   FeedItem[]
+  parties     Party[]
+  sales       Sale[]
+  alerts      Alert[]
+
+  @@map("farms")
+}
+
+model Shed {
+  id            String   @id @default(cuid())
+  farmId        String
+  name          String
+  capacityBirds Int
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  farm          Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  flocks        Flock[]
+  dailyReports  DailyReport[]
+  alerts        Alert[]
+
+  @@unique([farmId, name])
+  @@index([farmId])
+  @@map("sheds")
+}
+
+model Flock {
+  id                String   @id @default(cuid())
+  shedId            String
+  type              String   @default("LAYER") // LAYER | BROILER (reserved)
+  batchCode         String
+  startDate         DateTime
+  initialBirds      Int
+  currentBirds      Int
+  ageWeeksAtStart   Int
+  status            String   @default("ACTIVE") // ACTIVE | CLOSED
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  shed              Shed       @relation(fields: [shedId], references: [id], onDelete: Cascade)
+  dailyReports      DailyReport[]
+
+  @@unique([shedId, batchCode])
+  @@index([shedId])
+  @@index([status])
+  @@map("flocks")
+}
+
+model DailyReport {
+  id              String   @id @default(cuid())
+  shedId          String
+  flockId         String
+  date            DateTime // stored at midnight Asia/Kolkata
+  status          String   @default("DRAFT") // DRAFT | SUBMITTED | LOCKED
+  openingBirds    Int
+  mortality       Int
+  closingBirds    Int
+  eggsCollected   Int
+  eggsDamaged     Int
+  feedUsedKg      Float
+  waterLitres     Float?
+  note            String?
+  enteredById     String
+  submittedAt     DateTime?
+  lockedById      String?
+  lockedAt        DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  shed            Shed     @relation(fields: [shedId], references: [id], onDelete: Cascade)
+  flock           Flock    @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  enteredBy       User     @relation("ReportEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
+  lockedBy        User?    @relation("ReportLockedBy", fields: [lockedById], references: [id], onDelete: SetNull)
+
+  @@unique([shedId, date])
+  @@index([shedId, date])
+  @@index([flockId])
+  @@index([status])
+  @@map("daily_reports")
+}
+
+model FeedItem {
+  id                   String   @id @default(cuid())
+  farmId               String
+  name                 String
+  unit                 String   @default("kg")
+  currentStockKg       Float    @default(0)
+  reorderThresholdDays Int      @default(7)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  // Relations
+  farm                 Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  receipts             FeedReceipt[]
+
+  @@unique([farmId, name])
+  @@index([farmId])
+  @@map("feed_items")
+}
+
+model FeedReceipt {
+  id            String   @id @default(cuid())
+  feedItemId    String
+  date          DateTime // stored at midnight Asia/Kolkata
+  partyName     String
+  vehicleNo     String?
+  qtyKg         Float
+  totalCostInr  Float?   // owner-only field
+  enteredById   String
+  createdAt     DateTime @default(now())
+
+  // Relations
+  feedItem      FeedItem @relation(fields: [feedItemId], references: [id], onDelete: Cascade)
+  enteredBy     User     @relation(fields: [enteredById], references: [id], onDelete: Restrict)
+
+  @@index([feedItemId])
+  @@index([date])
+  @@map("feed_receipts")
+}
+
+model Party {
+  id                    String   @id @default(cuid())
+  farmId                String
+  name                  String
+  type                  String   // BUYER | SUPPLIER
+  phone                 String?
+  openingOutstandingInr Float    @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  farm                  Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sales                 Sale[]
+  payments              Payment[]
+
+  @@unique([farmId, name])
+  @@index([farmId])
+  @@index([type])
+  @@map("parties")
+}
+
+model Sale {
+  id                String   @id @default(cuid())
+  farmId            String
+  date              DateTime // stored at midnight Asia/Kolkata
+  partyId           String
+  vehicleNo         String?
+  eggsStandard      Int      @default(0)
+  eggsJumbo         Int      @default(0)
+  eggsSmall         Int      @default(0)
+  eggsDamaged       Int      @default(0)
+  totalEggs         Int      @default(0) // computed: standard + jumbo + small
+  priceStatus       String   @default("PENDING") // PENDING | LOCKED
+  ratePerEggInr     Float?
+  totalAmountInr    Float?
+  enteredById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  farm              Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  party             Party    @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  enteredBy         User     @relation(fields: [enteredById], references: [id], onDelete: Restrict)
+  payments          Payment[]
+
+  @@index([farmId])
+  @@index([partyId])
+  @@index([date])
+  @@index([priceStatus])
+  @@map("sales")
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  saleId       String?
+  partyId      String
+  date         DateTime // stored at midnight Asia/Kolkata
+  amountInr    Float
+  mode         String   // CASH | BANK
+  note         String?
+  createdAt    DateTime @default(now())
+
+  // Relations
+  sale         Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  party        Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@index([partyId])
+  @@index([date])
+  @@map("payments")
+}
+
+model Alert {
+  id               String   @id @default(cuid())
+  farmId           String
+  shedId           String?
+  date             DateTime // stored at midnight Asia/Kolkata
+  type             String   // e.g. "MORTALITY_SPIKE", "FEED_LOW", "PRICE_LOCK_PENDING"
+  severity         String   // CRITICAL | WARNING | INFO
+  message          String
+  status           String   @default("ACTIVE") // ACTIVE | ACKNOWLEDGED
+  acknowledgedById String?
+  acknowledgedAt   DateTime?
+  ackNote          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  farm             Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  shed             Shed?    @relation(fields: [shedId], references: [id], onDelete: SetNull)
+  acknowledgedBy   User?    @relation("AlertAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+
+  @@index([farmId])
+  @@index([shedId])
+  @@index([date])
+  @@index([status])
+  @@index([type])
+  @@map("alerts")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String   // e.g. "REPORT_SUBMIT", "REPORT_LOCK", "PRICE_LOCK", "PAYMENT_RECORD", "ALERT_ACK", "STOCK_ADJUST"
+  entity    String   // e.g. "DailyReport", "Sale", "Alert", "FeedItem"
+  entityId  String
+  beforeJson String?  // JSON text
+  afterJson  String?  // JSON text
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
